@@ -88,6 +88,12 @@ html,body{height:100%;background:var(--bg);color:var(--text);font:14px/1.4 var(-
 .track-vol .vol-label{font-size:12px;color:var(--text2);min-width:36px;text-align:right;font-variant-numeric:tabular-nums}
 .track-vol .vol-db{font-size:10px;color:var(--text2);min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
 
+.track-pan{display:flex;align-items:center;gap:6px;margin-top:6px;padding-top:6px;border-top:1px solid var(--border)}
+.track-pan .pan-label{font-size:11px;color:var(--text2);min-width:28px}
+.track-pan button{background:var(--surface2);border:1px solid var(--border);color:var(--text2);font-size:11px;font-weight:600;padding:6px 12px;border-radius:4px;cursor:pointer;touch-action:manipulation;min-width:40px;text-align:center;transition:all .1s}
+.track-pan button:active{opacity:.7}
+.track-pan button.pan-on{background:var(--accent-dim);border-color:var(--accent);color:var(--accent)}
+
 #transport{background:var(--surface);border-top:1px solid var(--border);padding:8px 16px calc(8px + var(--safe-bottom));flex-shrink:0}
 #progress-wrap{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 #progress-wrap .time{font-size:12px;color:var(--text2);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:44px}
@@ -610,6 +616,9 @@ function renderTrackItem(t) {
   else if (t.soloed) { badge = "soloed"; badgeLabel = "SOLO"; }
 
   var volVal = Math.round(Math.min(Math.max(t.volume, 0), 1.5) * 100);
+  var pan = (typeof t.pan === "number") ? t.pan : 0;
+  var panLeft = pan <= -0.99;
+  var panRight = pan >= 0.99;
   return '<div class="track-item" data-index="' + t.index + '">' +
     '<div class="track-top">' +
     '<div class="track-name">' + escapeHtml(t.name || "Track " + t.index) + '</div>' +
@@ -623,6 +632,11 @@ function renderTrackItem(t) {
     '<input type="range" min="0" max="150" value="' + volVal + '" step="1">' +
     '<span class="vol-label">' + Math.round(t.volume * 100) + '%</span>' +
     '<span class="vol-db">' + volumeToDB(t.volume) + '</span>' +
+    '</div>' +
+    '<div class="track-pan">' +
+    '<span class="pan-label">Pan</span>' +
+    '<button class="track-pan-l' + (panLeft ? " pan-on" : "") + '" data-action="pan-l">L</button>' +
+    '<button class="track-pan-r' + (panRight ? " pan-on" : "") + '" data-action="pan-r">R</button>' +
     '</div>' +
     '</div>';
 }
@@ -649,6 +663,15 @@ document.addEventListener("DOMContentLoaded", function() {
       wwr_req("SET/TRACK/" + idx + "/SOLO/-1");
       btn.classList.toggle("solo-on", t ? t.soloed : false);
       updateBadge(item, idx);
+    } else if (action === "pan-l" || action === "pan-r") {
+      var t = getTrack(idx);
+      var pan = action === "pan-l" ? -1 : 1;
+      if (t) t.pan = pan;
+      wwr_req("SET/TRACK/" + idx + "/PAN/" + pan.toFixed(4));
+      var lBtn = item.querySelector('[data-action="pan-l"]');
+      var rBtn = item.querySelector('[data-action="pan-r"]');
+      if (lBtn) lBtn.classList.toggle("pan-on", pan <= -0.99);
+      if (rBtn) rBtn.classList.toggle("pan-on", pan >= 0.99);
     }
   });
 
