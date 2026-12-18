@@ -43,6 +43,13 @@ html,body{height:100%;background:var(--bg);color:var(--text);font:14px/1.4 var(-
 .scroll::-webkit-scrollbar-track{background:transparent}
 .scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
 
+.tab-bar{display:flex;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;padding:0 16px;gap:4px}
+.tab-btn{flex:1;background:none;border:none;border-bottom:2px solid transparent;color:var(--text2);padding:10px 8px;font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:color .15s,border-color .15s}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-btn:active{color:var(--text)}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
 #loading{display:flex;align-items:center;justify-content:center;flex:1;flex-direction:column;gap:12px;color:var(--text2);font-size:14px}
 #loading .spinner{width:32px;height:32px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -143,11 +150,21 @@ html,body{height:100%;background:var(--bg);color:var(--text);font:14px/1.4 var(-
       <button class="btn-icon" id="btn-back">&#8592;</button>
       <h2 id="song-title">Song</h2>
     </div>
+    <div class="tab-bar" id="song-tabs">
+      <button class="tab-btn active" data-tab="regions" id="tab-btn-regions">Regiones</button>
+      <button class="tab-btn" data-tab="guia" id="tab-btn-guia">Guía</button>
+      <button class="tab-btn" data-tab="instrumental" id="tab-btn-instrumental">Instrumental</button>
+    </div>
     <div class="scroll" id="song-scroll">
-      <div class="section-title">Regions</div>
-      <div id="region-list"></div>
-      <div class="section-title">Tracks</div>
-      <div id="track-list"></div>
+      <div class="tab-panel active" id="tab-regions">
+        <div id="region-list"></div>
+      </div>
+      <div class="tab-panel" id="tab-guia">
+        <div id="guide-track-list"></div>
+      </div>
+      <div class="tab-panel" id="tab-instrumental">
+        <div id="instrumental-track-list"></div>
+      </div>
     </div>
     <div id="transport">
       <div id="progress-wrap">
@@ -202,7 +219,9 @@ const state = {
   nextRegionId: null,
   _queueTriggerPos: null,
   loopActive: false,
-  loopRegionId: null
+  loopRegionId: null,
+  songTab: "regions",
+  songTabScroll: { regions: 0, guia: 0, instrumental: 0 }
 };
 
 // ──────────────────────────────────────────────────────────────
@@ -453,6 +472,7 @@ function selectProject(index) {
   state._queueTriggerPos = null;
   state.loopActive = false;
   state.loopRegionId = null;
+  state.songTabScroll = { regions: 0, guia: 0, instrumental: 0 };
   if (!sameTab) {
     state.switchingTab = true;
     wwr_req("" + (TAB_CMD_BASE + index));
@@ -461,7 +481,12 @@ function selectProject(index) {
   var name = state.projects[index] ? (state.projects[index].name || "").replace(/\.RPP$/i, "") : "Song";
   document.getElementById("song-title").textContent = name;
   document.getElementById("region-list").innerHTML = '<div class="empty-state"><p>Loading regions...</p></div>';
-  document.getElementById("track-list").innerHTML = '<div class="empty-state"><p>Loading tracks...</p></div>';
+  document.getElementById("guide-track-list").innerHTML = '<div class="empty-state"><p>Loading tracks...</p></div>';
+  document.getElementById("instrumental-track-list").innerHTML = '<div class="empty-state"><p>Loading tracks...</p></div>';
+  document.getElementById("tab-btn-regions").textContent = "Regiones";
+  document.getElementById("tab-btn-guia").textContent = "Guía";
+  document.getElementById("tab-btn-instrumental").textContent = "Instrumental";
+  document.getElementById("song-scroll").scrollTop = 0;
   setTimeout(function() {
     state.switchingTab = false;
     wwr_req("REGION");
@@ -475,6 +500,8 @@ function selectProject(index) {
 
 function renderRegions() {
   var el = document.getElementById("region-list");
+  var tab = document.getElementById("tab-btn-regions");
+  if (tab) tab.textContent = "Regiones (" + (state.regions ? state.regions.length : 0) + ")";
   if (!state.regions || state.regions.length === 0) {
     el.innerHTML = '<div class="empty-state"><p>No regions in this project.</p></div>';
     return;
@@ -593,19 +620,34 @@ function goToPrevRegion() {
 // ──────────────────────────────────────────────────────────────
 
 function renderTracks() {
-  var el = document.getElementById("track-list");
-  var tracks = state.tracks;
-  if (!tracks || tracks.length === 0) {
-    el.innerHTML = '<div class="empty-state"><p>No tracks.</p></div>';
-    return;
-  }
-  var html = "";
+  var guideEl = document.getElementById("guide-track-list");
+  var instEl = document.getElementById("instrumental-track-list");
+  var tracks = state.tracks || [];
+  var guideHtml = "";
+  var instHtml = "";
+  var guideCount = 0;
+  var instCount = 0;
+
   for (var i = 0; i < tracks.length; i++) {
     var t = tracks[i];
     if (t.index === 0) continue;
-    html += renderTrackItem(t);
+    var pan = (typeof t.pan === "number") ? t.pan : 0;
+    if (pan >= 0.99) {
+      guideHtml += renderTrackItem(t);
+      guideCount++;
+    } else {
+      instHtml += renderTrackItem(t);
+      instCount++;
+    }
   }
-  el.innerHTML = html || '<div class="empty-state"><p>No user tracks.</p></div>';
+
+  var guiaTab = document.getElementById("tab-btn-guia");
+  var instTab = document.getElementById("tab-btn-instrumental");
+  if (guiaTab) guiaTab.textContent = "Guía (" + guideCount + ")";
+  if (instTab) instTab.textContent = "Instrumental (" + instCount + ")";
+
+  guideEl.innerHTML = guideHtml || '<div class="empty-state"><p>No hay pistas paneadas a la derecha.</p></div>';
+  instEl.innerHTML = instHtml || '<div class="empty-state"><p>No hay pistas en instrumental.</p></div>';
 }
 
 function renderTrackItem(t) {
@@ -642,40 +684,38 @@ function renderTrackItem(t) {
 }
 
 // Event delegation for all track interactions
-document.addEventListener("DOMContentLoaded", function() {
-  document.getElementById("track-list").addEventListener("click", function(e) {
+function bindTrackListEvents(containerId) {
+  var container = document.getElementById(containerId);
+  if (!container) return;
+
+  container.addEventListener("click", function(e) {
     var btn = e.target.closest("[data-action]");
     if (!btn) return;
     var item = btn.closest(".track-item");
     if (!item) return;
     var idx = parseInt(item.dataset.index);
     var action = btn.dataset.action;
+    var t = getTrack(idx);
 
     if (action === "mute") {
-      var t = getTrack(idx);
       if (t) t.muted = !t.muted;
       wwr_req("SET/TRACK/" + idx + "/MUTE/-1");
       btn.classList.toggle("mute-on", t ? t.muted : false);
       updateBadge(item, idx);
     } else if (action === "solo") {
-      var t = getTrack(idx);
       if (t) t.soloed = !t.soloed;
       wwr_req("SET/TRACK/" + idx + "/SOLO/-1");
       btn.classList.toggle("solo-on", t ? t.soloed : false);
       updateBadge(item, idx);
     } else if (action === "pan-l" || action === "pan-r") {
-      var t = getTrack(idx);
       var pan = action === "pan-l" ? -1 : 1;
       if (t) t.pan = pan;
       wwr_req("SET/TRACK/" + idx + "/PAN/" + pan.toFixed(4));
-      var lBtn = item.querySelector('[data-action="pan-l"]');
-      var rBtn = item.querySelector('[data-action="pan-r"]');
-      if (lBtn) lBtn.classList.toggle("pan-on", pan <= -0.99);
-      if (rBtn) rBtn.classList.toggle("pan-on", pan >= 0.99);
+      renderTracks();
     }
   });
 
-  document.getElementById("track-list").addEventListener("input", function(e) {
+  container.addEventListener("input", function(e) {
     if (e.target.matches('input[type="range"]')) {
       var item = e.target.closest(".track-item");
       if (!item) return;
@@ -690,7 +730,7 @@ document.addEventListener("DOMContentLoaded", function() {
     }
   });
 
-  document.getElementById("track-list").addEventListener("change", function(e) {
+  container.addEventListener("change", function(e) {
     if (e.target.matches('input[type="range"]')) {
       var item = e.target.closest(".track-item");
       if (!item) return;
@@ -702,6 +742,11 @@ document.addEventListener("DOMContentLoaded", function() {
       setTimeout(function() { wwr_req("TRACK"); }, 150);
     }
   });
+}
+
+document.addEventListener("DOMContentLoaded", function() {
+  bindTrackListEvents("guide-track-list");
+  bindTrackListEvents("instrumental-track-list");
 });
 
 function getTrack(idx) {
@@ -793,12 +838,32 @@ function showView(view, isSwitching) {
   document.getElementById("view-song").classList.toggle("active", view === "song");
   if (view === "song") {
     document.getElementById("btn-loop").classList.toggle("on", state.loopActive);
+    applySongTab(state.songTab);
     if (!isSwitching) {
       var idx = state.currentProjectIndex;
       var name = state.projects[idx] ? (state.projects[idx].name || "").replace(/\.RPP$/i, "") : "Song";
       document.getElementById("song-title").textContent = name;
     }
   }
+}
+
+function applySongTab(tab) {
+  state.songTab = tab;
+  var tabs = document.querySelectorAll("#song-tabs .tab-btn");
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].classList.toggle("active", tabs[i].dataset.tab === tab);
+  }
+  document.getElementById("tab-regions").classList.toggle("active", tab === "regions");
+  document.getElementById("tab-guia").classList.toggle("active", tab === "guia");
+  document.getElementById("tab-instrumental").classList.toggle("active", tab === "instrumental");
+}
+
+function setSongTab(tab) {
+  if (tab === state.songTab) return;
+  var scrollEl = document.getElementById("song-scroll");
+  state.songTabScroll[state.songTab] = scrollEl.scrollTop;
+  applySongTab(tab);
+  scrollEl.scrollTop = state.songTabScroll[tab] || 0;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -809,6 +874,12 @@ document.addEventListener("DOMContentLoaded", function() {
   document.getElementById("btn-refresh").addEventListener("click", function() {
     showStatus("Refreshing...");
     refreshProjects();
+  });
+
+  document.getElementById("song-tabs").addEventListener("click", function(e) {
+    var btn = e.target.closest(".tab-btn");
+    if (!btn) return;
+    setSongTab(btn.dataset.tab);
   });
 
   document.getElementById("btn-back").addEventListener("click", function() {
